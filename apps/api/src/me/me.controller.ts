@@ -17,7 +17,8 @@ export class MeController {
         select: { id: true, name: true, email: true, image: true },
       }),
       this.prisma.client.membership.findMany({
-        where: { userId: p.userId },
+        // An API token is bound to one organization; it only sees that one.
+        where: { userId: p.userId, ...(p.token ? { organizationId: p.token.organizationId } : {}) },
         select: { role: true, organization: { select: { id: true, name: true, slug: true } } },
       }),
       this.prisma.client.invitation.findMany({
@@ -28,7 +29,8 @@ export class MeController {
     return {
       user,
       organizations: memberships.map((m) => ({ ...m.organization, role: m.role })),
-      pendingInvitations: invitations,
+      pendingInvitations: p.token ? [] : invitations,
+      token: p.token ? { organizationId: p.token.organizationId, scope: p.token.scope } : null,
     };
   }
 }

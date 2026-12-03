@@ -1,0 +1,27 @@
+{
+  "name": "@qaforge/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "QAForge MCP server: test cases, runs, bugs, releases and reports as tools for AI assistants",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch --env-file-if-exists=../../.env src/http.ts",
+    "start": "node --env-file-if-exists=../../.env dist/http.js",
+    "stdio": "node dist/stdio.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@qaforge/shared": "workspace:*",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  },
+  "types": "dist/index.d.ts"
+}

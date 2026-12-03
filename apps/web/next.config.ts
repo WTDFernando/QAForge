@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next';
 
 const API_URL = process.env.API_URL ?? 'http://localhost:4000';
+const MCP_URL = process.env.MCP_URL ?? 'http://localhost:4100';
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -16,6 +17,8 @@ const nextConfig: NextConfig = {
     return [
       { source: '/api/auth/:path*', destination: `${API_URL}/api/auth/:path*` },
       { source: '/v1/:path*', destination: `${API_URL}/v1/:path*` },
+      // MCP server (Streamable HTTP), so assistants can use https://<this site>/mcp
+      { source: '/mcp', destination: `${MCP_URL}/mcp` },
     ];
   },
 };

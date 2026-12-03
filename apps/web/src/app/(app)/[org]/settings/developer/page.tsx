@@ -1,6 +1,6 @@
 'use client';
 import { useState, useSyncExternalStore } from 'react';
-import { KeyRound, Lock, MoreHorizontal, Plus, Send, Webhook } from 'lucide-react';
+import { Bot, KeyRound, Lock, MoreHorizontal, Plus, Send, Webhook } from 'lucide-react';
 import { toast } from 'sonner';
 import { WEBHOOK_EVENTS, WEBHOOK_EVENT_TYPES, type ApiTokenScope } from '@qaforge/shared';
 import { Button } from '@/components/ui/button';
@@ -54,6 +54,7 @@ export default function DeveloperSettingsPage() {
   return (
     <div className="grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-6">
       <TokensSection orgId={org.id} />
+      <McpSection />
       <WebhooksSection orgId={org.id} />
     </div>
   );
@@ -231,6 +232,67 @@ function TokensSection({ orgId }: { orgId: string }) {
             </table>
           </div>
         )}
+      </div>
+    </section>
+  );
+}
+
+function McpSection() {
+  const origin = useOrigin();
+  const url = `${origin}/mcp`;
+  const snippets = [
+    {
+      label: 'Claude Code',
+      code: `claude mcp add --transport http qaforge ${url} \\\n  --header "Authorization: Bearer qaf_pat_…"`,
+    },
+    {
+      label: 'Other MCP clients (JSON config)',
+      code: JSON.stringify(
+        {
+          mcpServers: {
+            qaforge: { type: 'http', url, headers: { Authorization: 'Bearer qaf_pat_…' } },
+          },
+        },
+        null,
+        2,
+      ),
+    },
+  ];
+  return (
+    <section aria-labelledby="mcp-h" className="overflow-hidden rounded-xl border bg-card">
+      <div className="flex items-center gap-2 border-b px-4 py-3">
+        <Bot className="size-4 text-muted-foreground" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <h2 id="mcp-h" className="text-sm font-semibold">
+            Connect an AI assistant (MCP)
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Let Claude or another MCP client search test cases, read runs, file and move bugs, check
+            release readiness and build reports, as you. Use a READ token for look-only access.
+          </p>
+        </div>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-4">
+        <p className="text-sm">
+          Server address: <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{url}</code>
+        </p>
+        {snippets.map((sn) => (
+          <div key={sn.label} className="grid gap-1">
+            <h3 className="text-xs font-medium text-muted-foreground">{sn.label}</h3>
+            <pre
+              tabIndex={0}
+              aria-label={`${sn.label} setup`}
+              className="overflow-x-auto rounded-lg border bg-muted/50 p-3 font-mono text-[12px] leading-5"
+            >
+              {sn.code}
+            </pre>
+          </div>
+        ))}
+        <p className="text-xs text-muted-foreground">
+          Replace <code>qaf_pat_…</code> with a token from above. For desktop apps that only run
+          local servers, use <code>node apps/mcp/dist/stdio.js</code> with{' '}
+          <code>QAFORGE_TOKEN</code> and <code>QAFORGE_API_URL</code> set.
+        </p>
       </div>
     </section>
   );
