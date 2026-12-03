@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { ExternalLinks } from '@/components/integrations/external-links';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, ExternalLink, FileText, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -163,6 +164,7 @@ export default function RequirementDetailPage() {
             <Ref>{r.ref}</Ref>
             {r.aiGenerated && <AiBadge />}
             <span className="text-xs text-muted-foreground">v{r.version}</span>
+            <ExternalLinks projectId={project.id} entityType="requirement" entityId={r.id} />
           </div>
           <h2 id="req-title" className="text-lg font-semibold">
             <InlineText

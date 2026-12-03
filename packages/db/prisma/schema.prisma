@@ -204,6 +204,7 @@ model Project {
   reports             Report[]
   reportSchedules     ReportSchedule[]
   webhookEndpoints    WebhookEndpoint[]
+  integrations        Integration[]
 
   @@unique([organizationId, key])
   @@index([organizationId, archivedAt])
@@ -1571,4 +1572,86 @@ model WebhookDelivery {
   @@index([status, nextAttemptAt])
   @@index([endpointId, createdAt])
   @@map("webhook_delivery")
+}
+
+// ===========================================================================
+// Phase 5: integrations (Jira, GitHub, GitLab, Slack, Teams)
+// ===========================================================================
+
+enum IntegrationKind {
+  JIRA
+  GITHUB
+  GITLAB
+  SLACK
+  TEAMS
+}
+
+/// A connection from one QAForge project to an issue tracker or a chat channel.
+model Integration {
+  id          String          @id @default(uuid()) @db.Uuid
+  projectId   String          @db.Uuid
+  project     Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  kind        IntegrationKind
+  name        String
+  /// Non-secret settings: base URL, remote project/repo, status mapping, events to post
+  config      Json            @default("{}")
+  /// Credentials or chat webhook URL, encrypted at rest
+  secretsEnc  String
+  /// SHA-256 of the token in the inbound webhook URL (issue trackers)
+  inboundHash String?         @unique
+  enabled     Boolean         @default(true)
+  lastSyncAt  DateTime?
+  lastError   String?
+  createdById String          @db.Uuid
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  links ExternalLink[]
+  tasks IntegrationTask[]
+
+  @@index([projectId])
+  @@map("integration")
+}
+
+/// A QAForge item (bug or requirement) and its counterpart in the external tool.
+model ExternalLink {
+  id            String      @id @default(uuid()) @db.Uuid
+  integrationId String      @db.Uuid
+  integration   Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  /// "bug" | "requirement"
+  entityType    String
+  entityId      String      @db.Uuid
+  /// Stable remote id (Jira issue id, GitHub/GitLab issue number)
+  externalId    String
+  /// What people recognise: PAY-12, #34
+  externalKey   String
+  url           String
+  lastSyncedAt  DateTime    @default(now())
+  createdAt     DateTime    @default(now())
+
+  @@unique([integrationId, entityType, entityId])
+  @@unique([integrationId, externalId])
+  @@index([entityType, entityId])
+  @@map("external_link")
+}
+
+/// Outbox for integrations: notify a chat, push a bug, import requirements. Retried with backoff.
+model IntegrationTask {
+  id            String         @id @default(uuid()) @db.Uuid
+  integrationId String         @db.Uuid
+  integration   Integration    @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  /// "notify" | "push_bug" | "import"
+  kind          String
+  payload       Json
+  status        DeliveryStatus @default(PENDING)
+  attempts      Int            @default(0)
+  nextAttemptAt DateTime       @default(now())
+  result        Json?
+  error         String?
+  createdAt     DateTime       @default(now())
+  finishedAt    DateTime?
+
+  @@index([status, nextAttemptAt])
+  @@index([integrationId, createdAt])
+  @@map("integration_task")
 }

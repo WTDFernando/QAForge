@@ -19,6 +19,7 @@ import { BugsModule } from './bugs/bugs.module';
 import { ReleasesModule } from './releases/releases.module';
 import { ReportsModule } from './reports/reports.module';
 import { DeveloperModule } from './developer/developer.module';
+import { IntegrationsModule } from './integrations/integrations.module';
 import { CommentsModule } from './comments/comments.module';
 import { EnvironmentsModule } from './environments/environments.controller';
 import { RequirementsModule } from './requirements/requirements.controller';
@@ -62,6 +63,7 @@ import { ViewsModule } from './views/views.module';
     ReleasesModule,
     ReportsModule,
     DeveloperModule,
+    IntegrationsModule,
     CommentsModule,
   ],
   providers: [{ provide: APP_PIPE, useClass: ZodValidationPipe }],

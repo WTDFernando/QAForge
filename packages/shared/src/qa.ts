@@ -141,6 +141,28 @@ export const richTextSchema = z
   .transform((d) => d as RichTextNode);
 
 const BLOCK = new Set(['paragraph', 'heading', 'listItem', 'blockquote', 'codeBlock', 'tableRow']);
+/** Plain text (e.g. from Jira or GitHub) to a rich-text document: one paragraph per block. */
+export function plainToRichText(text: string): RichTextNode {
+  const paras = text
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .slice(0, 500);
+  return {
+    type: 'doc',
+    content: paras.map((p) => ({
+      type: 'paragraph',
+      content: p
+        .split('\n')
+        .flatMap((line, i) => [
+          ...(i ? [{ type: 'hardBreak' }] : []),
+          ...(line ? [{ type: 'text', text: line }] : []),
+        ]),
+    })),
+  };
+}
+
 /** Flatten rich text to plain text (search, AI context, exports). */
 export function richTextToPlain(doc: RichTextNode | null | undefined): string {
   if (!doc) return '';

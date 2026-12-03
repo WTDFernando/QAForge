@@ -13,6 +13,7 @@ import { Input, Textarea } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shell/page-header';
 import { EnvironmentDialog } from '@/components/projects/environment-dialog';
+import { ProjectSettingsNav } from '@/components/projects/project-settings-nav';
 import { ProjectMembersCard } from '@/components/projects/project-members';
 import { useCurrentProject, useUpdateProject } from '@/hooks/queries';
 import { useDeleteEnvironment, useEnvironments } from '@/hooks/qa';
@@ -80,6 +81,7 @@ export default function ProjectSettingsPage() {
         }
         title="Project settings"
       />
+      <ProjectSettingsNav />
       <div className="grid max-w-3xl gap-6 px-6 pb-10 lg:px-8">
         <Card>
           <CardHeader>

@@ -16,7 +16,13 @@ export interface DomainEvent<T = unknown> {
  * call inside the same transaction as the change, so an event exists only if the change does.
  * The worker delivers PENDING rows. Returns the number of deliveries created.
  */
-export async function emitEvent(db: Db, e: DomainEvent, only?: { endpointId: string }) {
+export async function emitEvent(
+  db: Db,
+  e: DomainEvent,
+  only?: { endpointId: string },
+  /** The integration a change came from, so it isn't sent back there (sync loops). */
+  opts: { skipIntegrationId?: string } = {},
+) {
   const endpoints = await db.webhookEndpoint.findMany({
     where: {
       organizationId: e.organizationId,
@@ -26,6 +32,7 @@ export async function emitEvent(db: Db, e: DomainEvent, only?: { endpointId: str
     },
     select: { id: true },
   });
+  if (!only) await queueIntegrationTasks(db, e, opts.skipIntegrationId);
   if (!endpoints.length) return 0;
   const [org, project] = await Promise.all([
     db.organization.findUniqueOrThrow({
@@ -57,6 +64,28 @@ export async function emitEvent(db: Db, e: DomainEvent, only?: { endpointId: str
     })),
   });
   return endpoints.length;
+}
+
+const BUG_SYNC_EVENTS = new Set(['bug.created', 'bug.status_changed']);
+
+/** Chat channels subscribed to this event, and trackers that sync bugs, get a task each. */
+async function queueIntegrationTasks(db: Db, e: DomainEvent, skipId?: string) {
+  if (!e.projectId || e.type === 'ping') return;
+  const integrations = await db.integration.findMany({
+    where: { projectId: e.projectId, enabled: true, ...(skipId ? { id: { not: skipId } } : {}) },
+    select: { id: true, kind: true, config: true },
+  });
+  const tasks: { integrationId: string; kind: string; payload: Prisma.InputJsonValue }[] = [];
+  for (const i of integrations) {
+    const config = (i.config ?? {}) as { events?: string[]; syncBugs?: boolean };
+    if ((i.kind === 'SLACK' || i.kind === 'TEAMS') && config.events?.includes(e.type))
+      tasks.push({ integrationId: i.id, kind: 'notify', payload: { type: e.type, data: e.data } as Prisma.InputJsonValue });
+    if ((i.kind === 'JIRA' || i.kind === 'GITHUB' || i.kind === 'GITLAB') && config.syncBugs && BUG_SYNC_EVENTS.has(e.type)) {
+      const bugId = (e.data as { id?: string }).id;
+      if (bugId) tasks.push({ integrationId: i.id, kind: 'push_bug', payload: { bugId, event: e.type } });
+    }
+  }
+  if (tasks.length) await db.integrationTask.createMany({ data: tasks });
 }
 
 /**

@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { ExternalLinks } from '@/components/integrations/external-links';
 import { useParams } from 'next/navigation';
 import {
   Check,
@@ -525,6 +526,7 @@ function Detail({
             </Prop>
           </div>
 
+          <ExternalLinks projectId={projectId} entityType="bug" entityId={bug.id} />
           {(bug.testCases.length > 0 || bug.duplicateOf || bug.duplicates.length > 0) && (
             <div className="grid gap-2 rounded-xl border bg-card p-4">
               {bug.testCases.length > 0 && (

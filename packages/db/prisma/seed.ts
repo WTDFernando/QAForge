@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { PrismaClient, Role } from '@prisma/client';
 import { hashPassword } from 'better-auth/crypto';
+import { encryptJson } from '../src/crypto';
 
 // Load the monorepo root .env when DATABASE_URL isn't already set (e.g. plain `pnpm db:seed`).
 if (!process.env.DATABASE_URL) {
@@ -68,6 +69,7 @@ async function main() {
   await seedRunsAndBugs(org.id);
   await seedAutomation(org.id);
   await seedReleases(org.id);
+  await seedIntegrations(org.id);
   console.log(`Seeded org "${org.name}" with ${USERS.length} users. Password: ${PASSWORD}`);
 }
 
@@ -1207,6 +1209,70 @@ async function seedReleases(orgId: string) {
     data: [{ projectId: project.id, kind: 'release', value: 2 }],
     skipDuplicates: true,
   });
+}
+
+/**
+ * Demo integrations for Payments. Both are switched off and point at placeholder addresses, so a
+ * fresh install never calls Jira or Slack; they show what linked issues look like.
+ */
+async function seedIntegrations(orgId: string) {
+  const project = await prisma.project.findFirstOrThrow({
+    where: { organizationId: orgId, key: 'PAY' },
+  });
+  if (await prisma.integration.findFirst({ where: { projectId: project.id } })) return;
+  const lead = await prisma.user.findUniqueOrThrow({ where: { email: 'lead@qaforge.dev' } });
+  const jira = await prisma.integration.create({
+    data: {
+      projectId: project.id,
+      kind: 'JIRA',
+      name: 'Payments Jira',
+      config: {
+        baseUrl: 'https://acme-demo.atlassian.net',
+        authType: 'cloud',
+        email: 'qa-bot@example.com',
+        projectKey: 'PAY',
+        issueType: 'Bug',
+        importJql: 'project = PAY AND issuetype in (Story, Epic)',
+        syncBugs: true,
+      },
+      secretsEnc: encryptJson({ token: 'demo-token-replace-me' }),
+      enabled: false,
+      lastSyncAt: new Date(Date.now() - 2 * 86_400_000),
+      createdById: lead.id,
+    },
+  });
+  await prisma.integration.create({
+    data: {
+      projectId: project.id,
+      kind: 'SLACK',
+      name: '#payments-qa',
+      config: { events: ['bug.created', 'automation_run.finished', 'release.approval_requested', 'release.approved'] },
+      secretsEnc: encryptJson({ webhookUrl: 'https://hooks.slack.com/services/T0000/B0000/demo' }),
+      enabled: false,
+      createdById: lead.id,
+    },
+  });
+  const story = await prisma.requirement.findFirst({
+    where: { projectId: project.id, type: 'STORY', deletedAt: null },
+    orderBy: { seq: 'asc' },
+  });
+  const bug = await prisma.bug.findFirst({
+    where: { projectId: project.id, deletedAt: null },
+    orderBy: { seq: 'asc' },
+  });
+  const issue = (key: string) => ({
+    externalId: String(10_000 + Number(key.split('-')[1])),
+    externalKey: key,
+    url: `https://acme-demo.atlassian.net/browse/${key}`,
+  });
+  if (story)
+    await prisma.externalLink.create({
+      data: { integrationId: jira.id, entityType: 'requirement', entityId: story.id, ...issue('PAY-101') },
+    });
+  if (bug)
+    await prisma.externalLink.create({
+      data: { integrationId: jira.id, entityType: 'bug', entityId: bug.id, ...issue('PAY-1234') },
+    });
 }
 
 main()

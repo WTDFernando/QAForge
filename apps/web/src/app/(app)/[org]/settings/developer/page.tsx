@@ -1,6 +1,6 @@
 'use client';
 import { useState, useSyncExternalStore } from 'react';
-import { Copy, KeyRound, Lock, MoreHorizontal, Plus, Send, Webhook } from 'lucide-react';
+import { KeyRound, Lock, MoreHorizontal, Plus, Send, Webhook } from 'lucide-react';
 import { toast } from 'sonner';
 import { WEBHOOK_EVENTS, WEBHOOK_EVENT_TYPES, type ApiTokenScope } from '@qaforge/shared';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { OneTimeSecret } from '@/components/ui/one-time-secret';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import {
@@ -44,36 +45,6 @@ function useOrigin() {
     subscribe,
     () => window.location.origin,
     () => 'https://qaforge.example.com',
-  );
-}
-
-function Secret({ label, value, note }: { label: string; value: string; note: string }) {
-  return (
-    <div
-      role="status"
-      className="grid gap-2 rounded-lg border border-success/40 bg-success-subtle/50 p-3"
-    >
-      <p className="text-sm font-medium">Copy this {label} now. It won’t be shown again.</p>
-      <div className="flex gap-2">
-        <input
-          readOnly
-          value={value}
-          aria-label={`New ${label}`}
-          onFocus={(e) => e.target.select()}
-          className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 font-mono text-xs"
-        />
-        <Button
-          variant="outline"
-          aria-label={`Copy ${label}`}
-          onClick={() =>
-            void navigator.clipboard.writeText(value).then(() => toast.success('Copied'))
-          }
-        >
-          <Copy />
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">{note}</p>
-    </div>
   );
 }
 
@@ -125,7 +96,7 @@ function TokensSection({ orgId }: { orgId: string }) {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-4">
         {created && (
           <>
-            <Secret
+            <OneTimeSecret
               label="token"
               value={created}
               note="Keep it like a password. Revoke it here if it leaks."
@@ -301,7 +272,7 @@ function WebhooksSection({ orgId }: { orgId: string }) {
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-4">
           {secret && (
             <>
-              <Secret
+              <OneTimeSecret
                 label="signing secret"
                 value={secret}
                 note="Use it to check the QAForge-Signature header on every request."

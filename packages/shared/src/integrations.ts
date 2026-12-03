@@ -62,3 +62,109 @@ export interface WebhookPayload<T = unknown> {
 export const WEBHOOK_RETRY_DELAYS_SEC = [60, 300, 1800, 7200, 21600] as const;
 /** Consecutive failures after which an endpoint is turned off. */
 export const WEBHOOK_DISABLE_AFTER = 50;
+
+// ---- integrations: issue trackers and chat ---------------------------------------------------
+
+export const INTEGRATION_KINDS = ['JIRA', 'GITHUB', 'GITLAB', 'SLACK', 'TEAMS'] as const;
+export type IntegrationKind = (typeof INTEGRATION_KINDS)[number];
+export const TRACKER_KINDS = ['JIRA', 'GITHUB', 'GITLAB'] as const;
+export const CHAT_KINDS = ['SLACK', 'TEAMS'] as const;
+
+const BUG_STATUS_VALUES = [
+  'NEW',
+  'TRIAGED',
+  'IN_PROGRESS',
+  'FIXED',
+  'READY_FOR_RETEST',
+  'CLOSED',
+  'REOPENED',
+] as const;
+const statusMap = z.record(z.string().trim().min(1).max(100), z.enum(BUG_STATUS_VALUES));
+
+/** What a remote status means for the QAForge bug (remote status name, case-insensitive). */
+export const DEFAULT_STATUS_MAP: Record<'JIRA' | 'GITHUB' | 'GITLAB', Record<string, (typeof BUG_STATUS_VALUES)[number]>> = {
+  JIRA: { 'In Progress': 'IN_PROGRESS', Done: 'FIXED', Resolved: 'FIXED', Closed: 'CLOSED', Reopened: 'REOPENED' },
+  GITHUB: { closed: 'FIXED', reopened: 'REOPENED' },
+  GITLAB: { closed: 'FIXED', reopened: 'REOPENED' },
+};
+
+const chatEvents = z
+  .array(z.enum(WEBHOOK_EVENT_TYPES as [string, ...string[]]))
+  .min(1, 'Choose at least one event')
+  .max(30);
+const secret = z.string().trim().min(1).max(5000);
+const url = z.url({ protocol: /^https?$/, message: 'Use an http(s) URL' }).max(2000);
+
+const tracker = {
+  name: z.string().trim().min(1).max(100),
+  /** Create an issue for each new QAForge bug and keep status in sync */
+  syncBugs: z.boolean().default(true),
+  statusMap: statusMap.optional(),
+};
+
+export const integrationSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('JIRA'),
+    ...tracker,
+    baseUrl: url,
+    /** Cloud: email + API token (Basic). Data Center: personal access token (Bearer). */
+    authType: z.enum(['cloud', 'datacenter']).default('cloud'),
+    email: z.string().trim().max(200).default(''),
+    token: secret,
+    projectKey: z.string().trim().min(1).max(50),
+    issueType: z.string().trim().min(1).max(100).default('Bug'),
+    importJql: z.string().trim().max(2000).default(''),
+  }),
+  z.object({
+    kind: z.literal('GITHUB'),
+    ...tracker,
+    apiUrl: url.default('https://api.github.com'),
+    owner: z.string().trim().min(1).max(100),
+    repo: z.string().trim().min(1).max(100),
+    token: secret,
+    importLabel: z.string().trim().max(100).default('requirement'),
+    bugLabels: z.array(z.string().trim().min(1).max(50)).max(10).default(['bug']),
+  }),
+  z.object({
+    kind: z.literal('GITLAB'),
+    ...tracker,
+    baseUrl: url.default('https://gitlab.com'),
+    /** namespace/project, e.g. acme/payments */
+    projectPath: z.string().trim().min(1).max(300),
+    token: secret,
+    importLabel: z.string().trim().max(100).default('requirement'),
+    bugLabels: z.array(z.string().trim().min(1).max(50)).max(10).default(['bug']),
+  }),
+  z.object({
+    kind: z.literal('SLACK'),
+    name: z.string().trim().min(1).max(100),
+    /** Incoming webhook URL (https://hooks.slack.com/services/…) */
+    webhookUrl: url,
+    events: chatEvents,
+  }),
+  z.object({
+    kind: z.literal('TEAMS'),
+    name: z.string().trim().min(1).max(100),
+    /** Teams Workflows (or legacy connector) webhook URL */
+    webhookUrl: url,
+    events: chatEvents,
+  }),
+]);
+export type IntegrationInput = z.infer<typeof integrationSchema>;
+
+/** Secrets stay out of `config` and are only ever written, never read back by the UI. */
+export const INTEGRATION_SECRET_FIELDS = ['token', 'webhookUrl'] as const;
+
+export const importRequirementsSchema = z.object({
+  /** Jira: JQL; GitHub/GitLab: label. Defaults to the integration's setting. */
+  query: z.string().trim().max(2000).optional(),
+});
+
+export const DEFAULT_CHAT_EVENTS: (keyof typeof WEBHOOK_EVENTS)[] = [
+  'bug.created',
+  'automation_run.finished',
+  'release.approval_requested',
+  'release.approved',
+  'release.rejected',
+  'report.ready',
+];

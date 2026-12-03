@@ -11,6 +11,7 @@ import { queueFailureAnalysis } from './automation/auto-analysis';
 import { queueReportNarrative } from './reports/narrative';
 import { createReportProcessor } from './reports/processor';
 import { deliverDue } from './webhooks/deliver';
+import { runDueIntegrationTasks } from './integrations/tasks';
 
 const connection = new IORedis(process.env.REDIS_URL ?? 'redis://localhost:6379', {
   maxRetriesPerRequest: null,
@@ -81,13 +82,16 @@ const workers = [
     : []),
 ];
 
-// Webhook deliveries: sweep every 5 s. Claims use SKIP LOCKED, so several workers can run this.
+// Webhook deliveries and integration tasks: sweep every 5 s. Claims use SKIP LOCKED, so several workers can run this.
 let sweeping = false;
 const webhookTimer = setInterval(() => {
   if (sweeping) return;
   sweeping = true;
-  deliverDue()
-    .then((r) => r.claimed && logger.info({ claimed: r.claimed, results: r.results }, 'webhooks sent'))
+  Promise.all([deliverDue(), runDueIntegrationTasks()])
+    .then(([w, t]) => {
+      if (w.claimed) logger.info({ claimed: w.claimed, results: w.results }, 'webhooks sent');
+      if (t.claimed) logger.info({ claimed: t.claimed, results: t.results }, 'integration tasks run');
+    })
     .catch((err) => logger.error({ err }, 'webhook sweep failed'))
     .finally(() => (sweeping = false));
 }, Number(process.env.WEBHOOK_SWEEP_MS ?? 5000));
