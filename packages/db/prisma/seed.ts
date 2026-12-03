@@ -70,6 +70,7 @@ async function main() {
   await seedAutomation(org.id);
   await seedReleases(org.id);
   await seedIntegrations(org.id);
+  await seedCustomization(org.id);
   console.log(`Seeded org "${org.name}" with ${USERS.length} users. Password: ${PASSWORD}`);
 }
 
@@ -1246,7 +1247,14 @@ async function seedIntegrations(orgId: string) {
       projectId: project.id,
       kind: 'SLACK',
       name: '#payments-qa',
-      config: { events: ['bug.created', 'automation_run.finished', 'release.approval_requested', 'release.approved'] },
+      config: {
+        events: [
+          'bug.created',
+          'automation_run.finished',
+          'release.approval_requested',
+          'release.approved',
+        ],
+      },
       secretsEnc: encryptJson({ webhookUrl: 'https://hooks.slack.com/services/T0000/B0000/demo' }),
       enabled: false,
       createdById: lead.id,
@@ -1267,7 +1275,12 @@ async function seedIntegrations(orgId: string) {
   });
   if (story)
     await prisma.externalLink.create({
-      data: { integrationId: jira.id, entityType: 'requirement', entityId: story.id, ...issue('PAY-101') },
+      data: {
+        integrationId: jira.id,
+        entityType: 'requirement',
+        entityId: story.id,
+        ...issue('PAY-101'),
+      },
     });
   if (bug)
     await prisma.externalLink.create({
@@ -1281,3 +1294,117 @@ main()
     process.exit(1);
   })
   .finally(() => prisma.$disconnect());
+
+/** Custom fields, templates and values on a few bugs, so the settings and forms aren't empty. */
+async function seedCustomization(orgId: string) {
+  const project = await prisma.project.findFirstOrThrow({
+    where: { organizationId: orgId, key: 'PAY' },
+  });
+  if (await prisma.customField.findFirst({ where: { projectId: project.id } })) return;
+  const lead = await prisma.user.findUniqueOrThrow({ where: { email: 'lead@qaforge.dev' } });
+  await prisma.customField.createMany({
+    data: [
+      {
+        projectId: project.id,
+        entity: 'BUG',
+        key: 'customer_impact',
+        label: 'Customer impact',
+        type: 'SELECT',
+        options: [
+          { value: 'high', label: 'High', color: 'red' },
+          { value: 'medium', label: 'Medium', color: 'orange' },
+          { value: 'low', label: 'Low', color: 'green' },
+        ],
+        position: 0,
+      },
+      {
+        projectId: project.id,
+        entity: 'BUG',
+        key: 'browsers',
+        label: 'Browsers',
+        type: 'MULTI_SELECT',
+        options: [
+          { value: 'chrome', label: 'Chrome' },
+          { value: 'firefox', label: 'Firefox' },
+          { value: 'safari', label: 'Safari' },
+          { value: 'edge', label: 'Edge' },
+        ],
+        position: 1,
+      },
+      {
+        projectId: project.id,
+        entity: 'BUG',
+        key: 'support_ticket',
+        label: 'Support ticket',
+        type: 'URL',
+        position: 2,
+      },
+      {
+        projectId: project.id,
+        entity: 'TEST_CASE',
+        key: 'automated',
+        label: 'Automated',
+        type: 'CHECKBOX',
+        position: 0,
+      },
+      {
+        projectId: project.id,
+        entity: 'REQUIREMENT',
+        key: 'regulation',
+        label: 'Regulation',
+        type: 'TEXT',
+        position: 0,
+      },
+    ],
+  });
+  await prisma.template.createMany({
+    data: [
+      {
+        projectId: project.id,
+        entity: 'BUG',
+        name: 'Payment failure',
+        createdById: lead.id,
+        content: {
+          title: '',
+          stepsToReproduce: [
+            'Add an item to the cart',
+            'Go to checkout',
+            'Pay with card 4242 4242 4242 4242',
+          ],
+          expectedResult: 'Payment succeeds and the order is confirmed',
+          actualResult: '',
+          severity: 'MAJOR',
+          customFields: { customer_impact: 'medium' },
+        },
+      },
+      {
+        projectId: project.id,
+        entity: 'TEST_CASE',
+        name: 'API check',
+        createdById: lead.id,
+        content: {
+          preconditions: 'A valid API token for a test merchant',
+          steps: [
+            { action: 'Send the request', expected: 'Status 200' },
+            { action: 'Check the response body', expected: 'Matches the schema' },
+          ],
+          type: 'API',
+          tags: ['api'],
+          customFields: { automated: true },
+        },
+      },
+    ],
+  });
+  const bugs = await prisma.bug.findMany({
+    where: { projectId: project.id, deletedAt: null },
+    orderBy: { seq: 'asc' },
+    take: 3,
+  });
+  const values = [
+    { customer_impact: 'high', browsers: ['chrome', 'safari'] },
+    { customer_impact: 'medium', browsers: ['firefox'] },
+    { customer_impact: 'low' },
+  ];
+  for (const [i, b] of bugs.entries())
+    await prisma.bug.update({ where: { id: b.id }, data: { customFields: values[i]! } });
+}

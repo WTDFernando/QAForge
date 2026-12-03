@@ -20,6 +20,9 @@ const PAGES = [
   ['releases', '/acme/p/PAY/releases', 'In progress'],
   ['release', '/acme/p/PAY/releases/REL-0001', 'Quality gates'],
   ['reports', '/acme/p/PAY/reports', 'Emailed reports'],
+  ['fields & workflow', '/acme/p/PAY/settings/fields', 'Bug workflow'],
+  ['integrations', '/acme/p/PAY/settings/integrations', 'Payments Jira'],
+  ['developer settings', '/acme/settings/developer', 'Connect an AI assistant'],
 ] as const;
 
 for (const theme of ['light', 'dark'] as const) {

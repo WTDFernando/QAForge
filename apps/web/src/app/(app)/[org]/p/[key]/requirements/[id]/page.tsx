@@ -52,6 +52,7 @@ import {
   useUnlinkTestCase,
   useUpdateRequirement,
 } from '@/hooks/qa';
+import { CustomFieldsCard } from '@/components/customization/custom-fields';
 import { useCan } from '@/hooks/use-permission';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -346,6 +347,15 @@ export default function RequirementDetailPage() {
               </form>
             )}
           </section>
+          <CustomFieldsCard
+            projectId={project.id}
+            entity="REQUIREMENT"
+            values={r.customFields}
+            canEdit={canEdit}
+            onSave={(customFields) =>
+              update.mutateAsync({ customFields }).then(() => toast.success('Fields saved'))
+            }
+          />
           <AiAnalysisPanel
             projectId={project.id}
             r={r}

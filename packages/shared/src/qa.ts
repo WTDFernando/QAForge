@@ -190,6 +190,8 @@ export const createRequirementSchema = z.object({
   priority: z.enum(PRIORITIES).default('MEDIUM'),
   status: z.enum(REQUIREMENT_STATUSES).default('DRAFT'),
   parentId: z.uuid().nullable().optional(),
+  /** Custom field values by field key (see the project's custom fields) */
+  customFields: z.record(z.string(), z.unknown()).optional(),
 });
 export type CreateRequirementInput = z.infer<typeof createRequirementSchema>;
 export const updateRequirementSchema = patchOf(createRequirementSchema);
@@ -250,6 +252,8 @@ export const createTestCaseSchema = z.object({
   tags: z.array(tag).max(30).default([]),
   estimateMinutes: z.number().int().min(0).max(10000).nullable().optional(),
   requirementIds: z.array(z.uuid()).max(100).default([]),
+  /** Custom field values by field key (see the project's custom fields) */
+  customFields: z.record(z.string(), z.unknown()).optional(),
 });
 export type CreateTestCaseInput = z.infer<typeof createTestCaseSchema>;
 

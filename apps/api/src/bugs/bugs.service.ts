@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { emitEvent, Prisma, type Bug } from '@qaforge/db';
 import {
   BUG_SEVERITIES,
-  canMoveBug,
+  canMoveBugIn,
   formatRef,
   OPEN_BUG_STATUSES,
   parseRef,
@@ -17,6 +17,7 @@ import { AuditService } from '../audit/audit.service';
 import { nextSeq, type ProjectCtx } from '../common/project-scope';
 import { NotificationsService } from '../notifications/notifications.module';
 import { PrismaService } from '../prisma/prisma.module';
+import { projectTransitions, resolveCustomValues } from '../customization/customization.module';
 
 type Tx = Prisma.TransactionClient;
 const CONTENT_FIELDS = [
@@ -363,6 +364,12 @@ export class BugsService {
           assigneeId: input.assigneeId ?? null,
           testRunResultId: input.testRunResultId ?? null,
           failedStepIndex: input.failedStepIndex ?? null,
+          customFields: (await resolveCustomValues(
+            tx,
+            ctx,
+            'BUG',
+            input.customFields,
+          )) as Prisma.InputJsonValue,
           rank: await this.rankFor(tx, ctx.projectId, 'NEW'),
           aiGenerated: extra.aiGenerated ?? !!ai,
           aiNotes: extra.aiNotes ?? (ai?.notes as Prisma.InputJsonValue | undefined),
@@ -501,6 +508,15 @@ export class BugsService {
         ...(input.priority !== undefined && { priority: input.priority }),
         ...(input.component !== undefined && { component: input.component }),
         ...(input.assigneeId !== undefined && { assigneeId: input.assigneeId }),
+        ...(input.customFields !== undefined && {
+          customFields: (await resolveCustomValues(
+            tx,
+            ctx,
+            'BUG',
+            input.customFields,
+            before.customFields,
+          )) as Prisma.InputJsonValue,
+        }),
         ...(contentChanged && { version: before.version + 1 }),
         updatedById: ctx.actor.id,
       };
@@ -537,7 +553,7 @@ export class BugsService {
   async setStatus(ctx: ProjectCtx, id: string, input: SetBugStatusInput) {
     const b = await this.prisma.client.$transaction(async (tx) => {
       const before = await this.findOrThrow(tx, ctx.projectId, id);
-      if (!canMoveBug(before.status, input.status))
+      if (!canMoveBugIn(await projectTransitions(tx, ctx.projectId), before.status, input.status))
         throw new BadRequestException(`A bug can't move from ${before.status} to ${input.status}`);
       if (input.duplicateOfId) {
         if (input.duplicateOfId === id)

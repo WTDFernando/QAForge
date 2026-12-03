@@ -84,6 +84,8 @@ export interface EnvironmentRow {
 }
 
 export interface RequirementRow {
+  /** Values of the project's custom fields, by key */
+  customFields?: Record<string, unknown>;
   id: string;
   ref: string;
   seq: number;
@@ -154,6 +156,8 @@ export interface SuiteRow {
 }
 
 export interface TestCaseRow {
+  /** Values of the project's custom fields, by key */
+  customFields?: Record<string, unknown>;
   id: string;
   ref: string;
   seq: number;
@@ -376,6 +380,8 @@ export interface RunResultDetail {
 }
 
 export interface BugRow {
+  /** Values of the project's custom fields, by key */
+  customFields?: Record<string, unknown>;
   id: string;
   seq: number;
   ref: string;

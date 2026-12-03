@@ -42,7 +42,8 @@ export class ReleasesService {
   private event(
     tx: Tx,
     ctx: ProjectCtx,
-    type: 'release.approval_requested' | 'release.approved' | 'release.rejected' | 'release.released',
+    type:
+      'release.approval_requested' | 'release.approved' | 'release.rejected' | 'release.released',
     r: { id: string; seq: number; name: string; version: string },
     extra: Record<string, unknown> = {},
   ) {
@@ -50,7 +51,13 @@ export class ReleasesService {
       organizationId: ctx.organizationId,
       projectId: ctx.projectId,
       type,
-      data: { id: r.id, ref: formatRef('release', r.seq), name: r.name, version: r.version, ...extra },
+      data: {
+        id: r.id,
+        ref: formatRef('release', r.seq),
+        name: r.name,
+        version: r.version,
+        ...extra,
+      },
     });
   }
 
@@ -540,11 +547,17 @@ export class ReleasesService {
         tx,
       );
       if (next === 'APPROVED' || next === 'REJECTED')
-        await this.event(tx, ctx, next === 'APPROVED' ? 'release.approved' : 'release.rejected', r, {
-          readiness: ev.readiness.score,
-          decidedBy: { userId: ctx.actor.id, roleLabel: mine.roleLabel },
-          comment: input.comment,
-        });
+        await this.event(
+          tx,
+          ctx,
+          next === 'APPROVED' ? 'release.approved' : 'release.rejected',
+          r,
+          {
+            readiness: ev.readiness.score,
+            decidedBy: { userId: ctx.actor.id, roleLabel: mine.roleLabel },
+            comment: input.comment,
+          },
+        );
       return { status: next };
     });
   }

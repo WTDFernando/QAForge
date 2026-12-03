@@ -64,6 +64,7 @@ import {
 } from '@/hooks/qa';
 import { useHotkey } from '@/hooks/use-hotkey';
 import { useCan } from '@/hooks/use-permission';
+import { CustomFieldsCard } from '@/components/customization/custom-fields';
 import type { TestCaseDetail } from '@/lib/types';
 
 interface Draft {
@@ -561,6 +562,15 @@ export default function TestCaseDetailPage() {
               />
             )}
           </Field>
+          <CustomFieldsCard
+            projectId={project.id}
+            entity="TEST_CASE"
+            values={t.customFields}
+            canEdit={editable}
+            onSave={(customFields) =>
+              update.mutateAsync({ customFields }).then(() => toast.success('Fields saved'))
+            }
+          />
         </aside>
       </div>
 

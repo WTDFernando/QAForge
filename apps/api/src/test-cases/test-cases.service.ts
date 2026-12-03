@@ -22,6 +22,7 @@ import { AuditService } from '../audit/audit.service';
 import { nextSeq, type ProjectCtx } from '../common/project-scope';
 import { PrismaService } from '../prisma/prisma.module';
 import { withRef } from '../requirements/requirements.service';
+import { resolveCustomValues } from '../customization/customization.module';
 
 type Tx = Prisma.TransactionClient;
 
@@ -302,6 +303,13 @@ export class TestCasesService {
           automationStatus: input.automationStatus,
           tags: [...new Set(input.tags)],
           estimateMinutes: input.estimateMinutes ?? null,
+          customFields: (await resolveCustomValues(
+            tx,
+            ctx,
+            'TEST_CASE',
+            input.customFields,
+            extra.aiGenerated ? {} : undefined,
+          )) as Prisma.InputJsonValue,
           aiGenerated: extra.aiGenerated ?? false,
           aiConfidence: extra.aiConfidence,
           createdById: ctx.actor.id,
@@ -397,6 +405,15 @@ export class TestCasesService {
         ...(input.tags !== undefined && { tags: [...new Set(input.tags)] }),
         ...(input.suiteId !== undefined && { suiteId: input.suiteId }),
         ...(input.estimateMinutes !== undefined && { estimateMinutes: input.estimateMinutes }),
+        ...(input.customFields !== undefined && {
+          customFields: (await resolveCustomValues(
+            tx,
+            ctx,
+            'TEST_CASE',
+            input.customFields,
+            before.customFields,
+          )) as Prisma.InputJsonValue,
+        }),
         updatedById: ctx.actor.id,
       };
       // Editing an approved case's content sends it back for review.

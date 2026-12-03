@@ -429,7 +429,11 @@ export class TestRunsService {
         after: input,
       });
       if (input.status === 'COMPLETED' && before.status !== 'COMPLETED') {
-        const counts = await tx.testRunResult.groupBy({ by: ['status'], where: { testRunId: id }, _count: true });
+        const counts = await tx.testRunResult.groupBy({
+          by: ['status'],
+          where: { testRunId: id },
+          _count: true,
+        });
         await emitEvent(tx, {
           organizationId: ctx.organizationId,
           projectId: ctx.projectId,

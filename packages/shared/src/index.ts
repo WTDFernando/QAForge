@@ -11,3 +11,4 @@ export * from './automation';
 export * from './releases';
 export * from './report-doc';
 export * from './integrations';
+export * from './customization';

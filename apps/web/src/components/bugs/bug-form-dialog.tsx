@@ -31,6 +31,12 @@ import {
 } from '@/components/ui/select';
 import { SeverityBadge } from '@/components/qa/run-status';
 import { useCreateBug } from '@/hooks/bugs';
+import {
+  cleanValues,
+  CustomFieldInputs,
+  missingRequired,
+} from '@/components/customization/custom-fields';
+import { fieldsFor, useCustomFields, useTemplates, type TemplateRow } from '@/hooks/customization';
 
 export interface BugFormInitial {
   title?: string;
@@ -87,9 +93,43 @@ function BugForm({
   const [severity, setSeverity] = useState<BugSeverity>(initial?.severity ?? 'MAJOR');
   const [priority, setPriority] = useState<Priority>(initial?.priority ?? 'MEDIUM');
   const [error, setError] = useState<string>();
+  const fields = fieldsFor(useCustomFields(projectId).data, 'BUG');
+  const templates = useTemplates(projectId, 'BUG').data ?? [];
+  const [templateId, setTemplateId] = useState<string>();
+  const [values, setValues] = useState<Record<string, unknown>>({});
+  const [fieldError, setFieldError] = useState<string>();
+
+  /** Fill empty parts of the form from a template; what the person or the run already gave wins. */
+  const apply = (t: TemplateRow) => {
+    const c = t.content as {
+      title?: string;
+      stepsToReproduce?: string[];
+      expectedResult?: string;
+      actualResult?: string;
+      severity?: BugSeverity;
+      priority?: Priority;
+      customFields?: Record<string, unknown>;
+    };
+    setTemplateId(t.id);
+    if (!title.trim() && c.title) setTitle(c.title);
+    if (!steps.some((x) => x.trim()) && c.stepsToReproduce?.length) setSteps(c.stepsToReproduce);
+    if (!expected.trim() && c.expectedResult) setExpected(c.expectedResult);
+    if (!actual.trim() && c.actualResult) setActual(c.actualResult);
+    if (c.severity && !initial?.severity) setSeverity(c.severity);
+    if (c.priority && !initial?.priority) setPriority(c.priority);
+    setValues({ ...c.customFields, ...values });
+  };
+  // The project's default template, once it has loaded.
+  const fallback = templates.find((t) => t.isDefault);
+  // Fill in the default template once it has loaded (adjusting state during render, not in an effect).
+  if (fallback && templateId === undefined) apply(fallback);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return setError('Add a title that says what goes wrong where');
+    const missing = missingRequired(fields, values);
+    if (missing.length) return setFieldError(`Fill in ${missing.join(', ')}`);
+    setFieldError(undefined);
     try {
       const bug = await create.mutateAsync({
         ...initial?.extra,
@@ -99,6 +139,11 @@ function BugForm({
         actualResult: actual,
         severity,
         priority,
+        ...(fields.length > 0 && {
+          customFields: Object.fromEntries(
+            Object.entries(cleanValues(values)).filter(([, v]) => v !== null),
+          ),
+        }),
       });
       toast.success(`${bug.ref} reported`, {
         action: { label: 'Open', onClick: () => router.push(`${basePath}/bugs/${bug.ref}`) },
@@ -120,6 +165,29 @@ function BugForm({
           {initial?.context ?? 'Describe what goes wrong so a developer can reproduce it.'}
         </DialogDescription>
       </DialogHeader>
+      {templates.length > 0 && (
+        <FormField id="bug-template" label="Template">
+          <Select
+            value={templateId ?? ''}
+            onValueChange={(id) => {
+              const t = templates.find((x) => x.id === id);
+              if (t) apply(t);
+            }}
+          >
+            <SelectTrigger id="bug-template" className="w-full">
+              <SelectValue placeholder="Start from a template" />
+            </SelectTrigger>
+            <SelectContent>
+              {templates.map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  {t.name}
+                  {t.isDefault ? ' (default)' : ''}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FormField>
+      )}
       <FormField id="bug-title" label="Title" error={error}>
         <Input
           id="bug-title"
@@ -221,6 +289,22 @@ function BugForm({
           </Select>
         </FormField>
       </div>
+      {fields.length > 0 && (
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-medium">Fields</legend>
+          <CustomFieldInputs
+            fields={fields}
+            values={values}
+            onChange={setValues}
+            idPrefix="bug-cf"
+          />
+          {fieldError && (
+            <p role="alert" className="text-xs text-destructive">
+              {fieldError}
+            </p>
+          )}
+        </fieldset>
+      )}
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
           Cancel

@@ -20,7 +20,6 @@ import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { ZodValidationPipe } from 'nestjs-zod';
 import { z } from 'zod';
 import {
-  BUG_TRANSITIONS,
   formatRef,
   importRequirementsSchema,
   INTEGRATION_SECRET_FIELDS,
@@ -37,6 +36,7 @@ import {
   trackerClient,
 } from '@qaforge/integrations';
 import { AuditService } from '../audit/audit.service';
+import { projectTransitions } from '../customization/customization.module';
 import { Public, RequirePermission } from '../auth/decorators';
 import { Ctx } from '../common/project-ctx.decorator';
 import type { ProjectCtx } from '../common/project-scope';
@@ -330,7 +330,8 @@ export class IntegrationsService {
       const bug = await tx.bug.findUnique({ where: { id: link.entityId } });
       if (!bug || bug.deletedAt) return { applied: false, reason: 'bug deleted' };
       if (bug.status === target) return { applied: false, reason: 'already in that status' };
-      if (!BUG_TRANSITIONS[bug.status as BugStatus].includes(target)) {
+      const transitions = await projectTransitions(tx, i.projectId);
+      if (!transitions[bug.status as BugStatus].includes(target)) {
         await tx.integration.update({
           where: { id },
           data: {

@@ -29,6 +29,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useCreateRequirement } from '@/hooks/qa';
+import {
+  cleanValues,
+  CustomFieldInputs,
+  missingRequired,
+} from '@/components/customization/custom-fields';
+import { fieldsFor, useCustomFields } from '@/hooks/customization';
 import type { RequirementRow } from '@/lib/types';
 
 const CHILD_TYPE: Record<RequirementType, RequirementType> = {
@@ -98,13 +104,26 @@ function Form({
   );
   const [priority, setPriority] = useState<Priority>('MEDIUM');
   const [error, setError] = useState<string | null>(null);
+  // Required fields are asked for here; the rest can be filled in on the requirement page.
+  const requiredFields = fieldsFor(useCustomFields(projectId).data, 'REQUIREMENT').filter(
+    (f) => f.required,
+  );
+  const [values, setValues] = useState<Record<string, unknown>>({});
+  const [fieldError, setFieldError] = useState<string>();
   const parents = requirements.filter((r) => RANK[r.type] < RANK[type]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return setError('Enter a title');
+    const missing = missingRequired(requiredFields, values);
+    if (missing.length) return setFieldError(`Fill in ${missing.join(', ')}`);
     try {
       const r = await create.mutateAsync({
+        ...(requiredFields.length > 0 && {
+          customFields: Object.fromEntries(
+            Object.entries(cleanValues(values)).filter(([, v]) => v !== null),
+          ),
+        }),
         title,
         type,
         priority,
@@ -181,6 +200,22 @@ function Form({
           </Select>
         </FormField>
       </div>
+      {requiredFields.length > 0 && (
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-medium">Required fields</legend>
+          <CustomFieldInputs
+            fields={requiredFields}
+            values={values}
+            onChange={setValues}
+            idPrefix="req-cf"
+          />
+          {fieldError && (
+            <p role="alert" className="text-xs text-destructive">
+              {fieldError}
+            </p>
+          )}
+        </fieldset>
+      )}
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel

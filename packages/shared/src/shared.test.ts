@@ -9,6 +9,16 @@ import {
   parseRef,
   ROLE_PERMISSIONS,
   ROLES,
+  BUG_TRANSITIONS,
+  bugTransitionsFor,
+  bugWorkflowSchema,
+  canMoveBugIn,
+  customFieldSchema,
+  fieldKey,
+  formatCustomValue,
+  templateSchema,
+  validateCustomValues,
+  type CustomFieldDef,
 } from './index';
 
 describe('RBAC', () => {
@@ -78,5 +88,173 @@ describe('refs', () => {
     expect(parseRef('XX-1')).toBeNull();
     expect(parseRef('TC-0')).toBeNull();
     expect(parseRef('nope')).toBeNull();
+  });
+});
+
+describe('custom fields, templates and workflow', () => {
+  const defs: CustomFieldDef[] = [
+    {
+      id: '1',
+      entity: 'BUG',
+      key: 'impact',
+      label: 'Impact',
+      type: 'SELECT',
+      options: [
+        { value: 'high', label: 'High' },
+        { value: 'low', label: 'Low' },
+      ],
+      required: true,
+      position: 0,
+      archivedAt: null,
+    },
+    {
+      id: '2',
+      entity: 'BUG',
+      key: 'customers',
+      label: 'Customers',
+      type: 'NUMBER',
+      options: [],
+      required: false,
+      position: 1,
+      archivedAt: null,
+    },
+    {
+      id: '3',
+      entity: 'BUG',
+      key: 'due',
+      label: 'Due',
+      type: 'DATE',
+      options: [],
+      required: false,
+      position: 2,
+      archivedAt: null,
+    },
+    {
+      id: '4',
+      entity: 'BUG',
+      key: 'old',
+      label: 'Old',
+      type: 'TEXT',
+      options: [],
+      required: false,
+      position: 3,
+      archivedAt: new Date(),
+    },
+  ];
+
+  it('makes keys from labels', () => {
+    expect(fieldKey('Customer impact')).toBe('customer_impact');
+    expect(fieldKey('Café № 1')).toBe('cafe_no_1');
+    expect(fieldKey('2nd line')).toBe('f_2nd_line');
+  });
+
+  it('checks values on create', () => {
+    expect(validateCustomValues(defs, {}).errors).toEqual(['Impact is required']);
+    expect(
+      validateCustomValues(defs, {
+        impact: 'mid',
+        customers: '3',
+        due: '2026-02-30x',
+        old: 'x',
+        nope: 1,
+      }).errors,
+    ).toEqual([
+      'Impact must be one of its options',
+      'Customers must be a number',
+      'Due must be a date (YYYY-MM-DD)',
+      'Unknown field "old"',
+      'Unknown field "nope"',
+      'Impact is required',
+    ]);
+    expect(validateCustomValues(defs, { impact: 'high', customers: 12 })).toEqual({
+      values: { impact: 'high', customers: 12 },
+      errors: [],
+    });
+  });
+
+  it('merges on update and keeps archived values', () => {
+    const before = { impact: 'high', customers: 3, old: 'kept' };
+    expect(validateCustomValues(defs, { customers: null }, before)).toEqual({
+      values: { impact: 'high', old: 'kept' },
+      errors: [],
+    });
+    expect(validateCustomValues(defs, { impact: '' }, before).errors).toEqual([
+      'Impact is required',
+    ]);
+    // A required field that was never set doesn't block unrelated edits.
+    expect(validateCustomValues(defs, { customers: 1 }, {}).errors).toEqual([]);
+  });
+
+  it('formats values for people', () => {
+    expect(formatCustomValue(defs[0]!, 'high')).toBe('High');
+    expect(formatCustomValue({ ...defs[0]!, type: 'MULTI_SELECT' }, ['high', 'low'])).toBe(
+      'High, Low',
+    );
+    expect(formatCustomValue({ ...defs[1]!, type: 'CHECKBOX' }, false)).toBe('No');
+  });
+
+  it('needs options for choice fields', () => {
+    expect(
+      customFieldSchema.safeParse({ entity: 'BUG', label: 'Team', type: 'SELECT' }).success,
+    ).toBe(false);
+    expect(
+      customFieldSchema.safeParse({
+        entity: 'BUG',
+        label: 'Team',
+        type: 'SELECT',
+        options: [
+          { value: 'a', label: 'A' },
+          { value: 'A', label: 'B' },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts a workflow only if every bug can get from New to Closed', () => {
+    const ok = bugWorkflowSchema.safeParse({
+      transitions: { ...BUG_TRANSITIONS, NEW: ['IN_PROGRESS', 'CLOSED'] },
+    });
+    expect(ok.success).toBe(true);
+    const bad = bugWorkflowSchema.safeParse({
+      transitions: { NEW: ['TRIAGED'], TRIAGED: ['NEW'] },
+    });
+    expect(bad.success).toBe(false);
+    expect(bad.error!.issues.map((i) => i.message)).toEqual([
+      'No path from New to IN_PROGRESS, FIXED, READY_FOR_RETEST, CLOSED, REOPENED',
+      'Bugs in NEW, TRIAGED, IN_PROGRESS, FIXED, READY_FOR_RETEST, REOPENED could never be closed',
+    ]);
+    expect(
+      bugWorkflowSchema.safeParse({
+        transitions: { ...BUG_TRANSITIONS, NEW: ['NEW', 'TRIAGED', 'CLOSED'] },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('uses the project workflow when it has one', () => {
+    expect(bugTransitionsFor({})).toBe(BUG_TRANSITIONS);
+    const t = bugTransitionsFor({ bugWorkflow: { transitions: { NEW: ['CLOSED'] } } });
+    expect(canMoveBugIn(t, 'NEW', 'CLOSED')).toBe(true);
+    expect(canMoveBugIn(t, 'NEW', 'TRIAGED')).toBe(false);
+    expect(t.CLOSED).toEqual([]);
+  });
+
+  it('validates template content per item', () => {
+    expect(
+      templateSchema.safeParse({
+        entity: 'BUG',
+        name: 'Payment bug',
+        content: { severity: 'CRITICAL', stepsToReproduce: ['Pay'] },
+      }).success,
+    ).toBe(true);
+    expect(
+      templateSchema.safeParse({
+        entity: 'TEST_CASE',
+        name: 'API case',
+        content: { steps: [{ action: 'Call', expected: '200' }], tags: ['API'] },
+      }).data?.content,
+    ).toMatchObject({ tags: ['api'] });
+    expect(
+      templateSchema.safeParse({ entity: 'BUG', name: 'x', content: { severity: 'HUGE' } }).success,
+    ).toBe(false);
   });
 });

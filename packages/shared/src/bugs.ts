@@ -90,6 +90,8 @@ export const createBugSchema = z.object({
   attachmentAnnotations: z.record(z.uuid(), annotationsSchema).default({}),
   /** Set when the form was pre-filled by the Bug Agent; marks the bug as AI-assisted. */
   aiJobId: z.uuid().optional(),
+  /** Custom field values by field key (see the project's custom fields) */
+  customFields: z.record(z.string(), z.unknown()).optional(),
 });
 export type CreateBugInput = z.infer<typeof createBugSchema>;
 

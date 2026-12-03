@@ -20,7 +20,6 @@ import { toast } from 'sonner';
 import {
   BUG_RESOLUTIONS,
   BUG_SEVERITIES,
-  BUG_TRANSITIONS,
   humanize,
   PRIORITIES,
   type BugResolution,
@@ -63,6 +62,8 @@ import {
 import { useCurrentProject, useMembers } from '@/hooks/queries';
 import { useCan } from '@/hooks/use-permission';
 import { api } from '@/lib/api';
+import { CustomFieldsCard } from '@/components/customization/custom-fields';
+import { useBugTransitions } from '@/hooks/customization';
 import type { BugDetail } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -124,6 +125,7 @@ function Detail({
   const canComment = useCan('comment:write');
   const members = useMembers(orgId);
   const update = useUpdateBug(projectId, bug.id);
+  const transitions = useBugTransitions(projectId);
   const setStatus = useSetBugStatus(projectId);
   const [closing, setClosing] = useState(false);
   const qc = useQueryClient();
@@ -167,7 +169,7 @@ function Detail({
 
   const current = bug.status === 'REOPENED' ? 'NEW' : bug.status;
   const curIdx = FLOW.indexOf(current);
-  const nexts = BUG_TRANSITIONS[bug.status];
+  const nexts = transitions[bug.status];
   const primaryNext =
     nexts.find((s) => FLOW.indexOf(s) === curIdx + 1) ?? nexts.find((s) => s === 'REOPENED');
   const images = bug.attachments.filter(
@@ -526,6 +528,15 @@ function Detail({
             </Prop>
           </div>
 
+          <CustomFieldsCard
+            projectId={projectId}
+            entity="BUG"
+            values={bug.customFields}
+            canEdit={canWrite}
+            onSave={(customFields) =>
+              update.mutateAsync({ customFields }).then(() => toast.success('Fields saved'))
+            }
+          />
           <ExternalLinks projectId={projectId} entityType="bug" entityId={bug.id} />
           {(bug.testCases.length > 0 || bug.duplicateOf || bug.duplicates.length > 0) && (
             <div className="grid gap-2 rounded-xl border bg-card p-4">

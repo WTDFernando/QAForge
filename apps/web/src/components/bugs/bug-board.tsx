@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { canMoveBug, humanize, type BugStatus } from '@qaforge/shared';
+import { canMoveBugIn, humanize, type BugStatus } from '@qaforge/shared';
+import { useBugTransitions } from '@/hooks/customization';
 import { useSetBugStatus } from '@/hooks/bugs';
 import type { BugRow } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -31,15 +32,20 @@ export function BugBoard({
   canWrite: boolean;
 }) {
   const setStatus = useSetBugStatus(projectId);
+  const transitions = useBugTransitions(projectId);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<BugStatus | null>(null);
 
   const move = async (bug: BugRow, to: BugStatus, beforeId?: string | null) => {
     if (bug.status === to && !beforeId) return;
-    if (!canMoveBug(bug.status, to))
+    if (!canMoveBugIn(transitions, bug.status, to)) {
+      const allowed = transitions[bug.status].map(humanize).join(', ');
       return toast.error(`${bug.ref} can’t go from ${humanize(bug.status)} to ${humanize(to)}`, {
-        description: 'Follow the workflow: New → Triaged → In progress → Fixed → Ready for retest.',
+        description: allowed
+          ? `This project’s workflow allows: ${allowed}.`
+          : 'This project’s workflow has no moves from here.',
       });
+    }
     try {
       await setStatus.mutateAsync({ id: bug.id, status: to, beforeId: beforeId ?? null });
       toast.success(`${bug.ref} moved to ${humanize(to)}`);

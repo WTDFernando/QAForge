@@ -10,6 +10,7 @@ export function ProjectSettingsNav() {
   const base = `/${org}/p/${key}/settings`;
   const tabs = [
     { href: base, label: 'General' },
+    { href: `${base}/fields`, label: 'Fields & workflow' },
     { href: `${base}/integrations`, label: 'Integrations' },
   ];
   return (

@@ -12,6 +12,7 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { nextSeq, type ProjectCtx } from '../common/project-scope';
 import { PrismaService } from '../prisma/prisma.module';
+import { resolveCustomValues } from '../customization/customization.module';
 
 const RANK: Record<RequirementType, number> = { EPIC: 0, FEATURE: 1, STORY: 2 };
 const CONTENT_FIELDS = [
@@ -177,6 +178,14 @@ export class RequirementsService {
           parentId: input.parentId ?? null,
           position: (last._max.position ?? -1) + 1,
           sourceId: extra.sourceId,
+          // Drafts from uploads and AI may leave required fields for a person to fill in.
+          customFields: (await resolveCustomValues(
+            tx,
+            ctx,
+            'REQUIREMENT',
+            input.customFields,
+            extra.sourceId || extra.aiGenerated ? {} : undefined,
+          )) as Prisma.InputJsonValue,
           aiGenerated: extra.aiGenerated ?? false,
           createdById: ctx.actor.id,
           updatedById: ctx.actor.id,
@@ -228,6 +237,15 @@ export class RequirementsService {
         ...(input.description !== undefined && {
           description: (input.description ?? Prisma.DbNull) as Prisma.InputJsonValue,
           descriptionText: richTextToPlain(input.description as RichTextNode | null),
+        }),
+        ...(input.customFields !== undefined && {
+          customFields: (await resolveCustomValues(
+            tx,
+            ctx,
+            'REQUIREMENT',
+            input.customFields,
+            before.customFields,
+          )) as Prisma.InputJsonValue,
         }),
         updatedById: ctx.actor.id,
       };
