@@ -10,3 +10,4 @@ export * from './bugs';
 export * from './automation';
 export * from './releases';
 export * from './report-doc';
+export * from './integrations';

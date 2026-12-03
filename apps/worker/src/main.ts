@@ -10,6 +10,7 @@ import { createAutomationProcessor } from './automation/processor';
 import { queueFailureAnalysis } from './automation/auto-analysis';
 import { queueReportNarrative } from './reports/narrative';
 import { createReportProcessor } from './reports/processor';
+import { deliverDue } from './webhooks/deliver';
 
 const connection = new IORedis(process.env.REDIS_URL ?? 'redis://localhost:6379', {
   maxRetriesPerRequest: null,
@@ -80,6 +81,17 @@ const workers = [
     : []),
 ];
 
+// Webhook deliveries: sweep every 5 s. Claims use SKIP LOCKED, so several workers can run this.
+let sweeping = false;
+const webhookTimer = setInterval(() => {
+  if (sweeping) return;
+  sweeping = true;
+  deliverDue()
+    .then((r) => r.claimed && logger.info({ claimed: r.claimed, results: r.results }, 'webhooks sent'))
+    .catch((err) => logger.error({ err }, 'webhook sweep failed'))
+    .finally(() => (sweeping = false));
+}, Number(process.env.WEBHOOK_SWEEP_MS ?? 5000));
+
 for (const w of workers) {
   w.on('completed', (job) => logger.info({ queue: w.name, jobId: job.id }, 'job completed'));
   w.on('failed', (job, err) => logger.error({ queue: w.name, jobId: job?.id, err }, 'job failed'));
@@ -88,6 +100,7 @@ logger.info({ queues: workers.map((w) => w.name) }, 'worker started');
 
 async function shutdown(signal: string) {
   logger.info({ signal }, 'shutting down');
+  clearInterval(webhookTimer);
   await Promise.all(workers.map((w) => w.close()));
   await automationQueue.close();
   await aiQueue.close();

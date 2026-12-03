@@ -32,6 +32,7 @@ model User {
   invitationsSent Invitation[] @relation("InvitedBy")
   projectsCreated Project[]    @relation("ProjectCreatedBy")
   approvals       Approval[]
+  apiTokens       ApiToken[]
 
   @@map("user")
 }
@@ -108,13 +109,15 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  memberships   Membership[]
-  invitations   Invitation[]
-  projects      Project[]
-  auditLogs     AuditLog[]
-  agentJobs     AgentJob[]
-  aiUsage       AiUsage[]
-  notifications Notification[]
+  memberships      Membership[]
+  invitations      Invitation[]
+  projects         Project[]
+  auditLogs        AuditLog[]
+  agentJobs        AgentJob[]
+  aiUsage          AiUsage[]
+  notifications    Notification[]
+  apiTokens        ApiToken[]
+  webhookEndpoints WebhookEndpoint[]
 
   @@map("organization")
 }
@@ -200,6 +203,7 @@ model Project {
   releases            Release[]
   reports             Report[]
   reportSchedules     ReportSchedule[]
+  webhookEndpoints    WebhookEndpoint[]
 
   @@unique([organizationId, key])
   @@index([organizationId, archivedAt])
@@ -1474,4 +1478,97 @@ model ReportSchedule {
 
   @@index([enabled, nextRunAt])
   @@map("report_schedule")
+}
+
+// ===========================================================================
+// Phase 5: public API tokens and outgoing webhooks
+// ===========================================================================
+
+enum ApiTokenScope {
+  /// GET requests only
+  READ
+  /// Everything the owner's role allows
+  WRITE
+}
+
+/// Personal access token for the REST API and the MCP server. Acts as its owner, inside one organization.
+model ApiToken {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String        @db.Uuid
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  /// First characters, shown to tell tokens apart ("qaf_pat_ab12…")
+  prefix         String
+  /// SHA-256 of the token; the token itself is shown once
+  tokenHash      String        @unique
+  scope          ApiTokenScope @default(READ)
+  expiresAt      DateTime?
+  lastUsedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime      @default(now())
+
+  @@index([organizationId])
+  @@index([userId])
+  @@map("api_token")
+}
+
+/// Receives signed POSTs when things happen. Organization-wide, or limited to one project.
+model WebhookEndpoint {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  projectId      String?      @db.Uuid
+  project        Project?     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name           String
+  url            String
+  /// Signing secret, encrypted at rest (shown once when created)
+  secretEnc      String
+  /// Event types, e.g. ["bug.created", "release.approved"]; ["*"] = all
+  events         String[]
+  enabled        Boolean      @default(true)
+  /// Consecutive failed deliveries; the endpoint turns off after 50
+  failureCount   Int          @default(0)
+  lastSuccessAt  DateTime?
+  lastFailureAt  DateTime?
+  createdById    String       @db.Uuid
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  deliveries WebhookDelivery[]
+
+  @@index([organizationId])
+  @@map("webhook_endpoint")
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENDING
+  SUCCEEDED
+  FAILED
+}
+
+/// One event for one endpoint (transactional outbox). Retried with backoff.
+model WebhookDelivery {
+  id             String          @id @default(uuid()) @db.Uuid
+  endpointId     String          @db.Uuid
+  endpoint       WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  /// Same for every endpoint receiving this event, so receivers can drop duplicates
+  eventId        String          @db.Uuid
+  event          String
+  payload        Json
+  status         DeliveryStatus  @default(PENDING)
+  attempts       Int             @default(0)
+  nextAttemptAt  DateTime        @default(now())
+  responseStatus Int?
+  responseBody   String?
+  error          String?
+  durationMs     Int?
+  deliveredAt    DateTime?
+  createdAt      DateTime        @default(now())
+
+  @@index([status, nextAttemptAt])
+  @@index([endpointId, createdAt])
+  @@map("webhook_delivery")
 }

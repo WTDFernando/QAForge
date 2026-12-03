@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Job } from 'bullmq';
-import { createStorage, getPrisma, type Prisma } from '@qaforge/db';
+import { createStorage, emitEvent, getPrisma, type Prisma } from '@qaforge/db';
 import { buildReport, EXPORT_CONTENT_TYPES, exportFileName, renderExport } from '@qaforge/reports';
 import { nextCronRun } from '@qaforge/runner';
 import {
@@ -59,9 +59,27 @@ export async function generateReport(reportId: string, deps: ReportDeps = {}) {
     });
     throw e;
   }
-  await db.report.update({
-    where: { id: reportId },
-    data: { status: 'READY', error: null, data: json(doc) },
+  await db.$transaction(async (tx) => {
+    await tx.report.update({
+      where: { id: reportId },
+      data: { status: 'READY', error: null, data: json(doc) },
+    });
+    const project = await tx.project.findUniqueOrThrow({
+      where: { id: report.projectId },
+      select: { organizationId: true },
+    });
+    await emitEvent(tx, {
+      organizationId: project.organizationId,
+      projectId: report.projectId,
+      type: 'report.ready',
+      data: {
+        id: report.id,
+        type: report.type,
+        title: report.title,
+        verdict: doc.verdict?.value ?? null,
+        kpis: doc.kpis.map((k) => ({ label: k.label, value: k.value })),
+      },
+    });
   });
   const narrating =
     params.narrative && deps.requestNarrative ? await deps.requestNarrative(reportId) : false;

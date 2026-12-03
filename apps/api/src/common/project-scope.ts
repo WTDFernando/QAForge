@@ -14,7 +14,7 @@ export function projectCtx(req: AuthedRequest): ProjectCtx {
   return {
     projectId: m.projectId!,
     organizationId: m.organizationId,
-    actor: { type: 'USER', id: req.principal!.userId },
+    actor: { type: req.principal!.type, id: req.principal!.userId },
     role: m.role,
   };
 }

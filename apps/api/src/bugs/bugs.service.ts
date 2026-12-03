@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, type Bug } from '@qaforge/db';
+import { emitEvent, Prisma, type Bug } from '@qaforge/db';
 import {
   BUG_SEVERITIES,
   canMoveBug,
@@ -49,6 +49,21 @@ export const bugListSelect = {
   updatedAt: true,
   _count: { select: { testCases: true } },
 } satisfies Prisma.BugSelect;
+
+/** What webhook receivers get about a bug (no internal user details beyond ids). */
+function bugEventData(b: Bug) {
+  return {
+    id: b.id,
+    ref: formatRef('bug', b.seq),
+    title: b.title,
+    status: b.status,
+    resolution: b.resolution,
+    severity: b.severity,
+    priority: b.priority,
+    component: b.component,
+    assigneeId: b.assigneeId,
+  };
+}
 
 @Injectable()
 export class BugsService {
@@ -372,6 +387,12 @@ export class BugsService {
       });
       await this.adoptUploads(tx, ctx, b.id, input);
       if (b.assigneeId) await this.notifyAssigned(tx, ctx, b);
+      await emitEvent(tx, {
+        organizationId: ctx.organizationId,
+        projectId: ctx.projectId,
+        type: 'bug.created',
+        data: bugEventData(b),
+      });
       return b;
     });
     return this.present(bug);
@@ -498,8 +519,15 @@ export class BugsService {
           ...(testCaseIds && { testCaseIds }),
         },
       });
-      if (input.assigneeId && input.assigneeId !== before.assigneeId)
+      if (input.assigneeId && input.assigneeId !== before.assigneeId) {
         await this.notifyAssigned(tx, ctx, bug);
+        await emitEvent(tx, {
+          organizationId: ctx.organizationId,
+          projectId: ctx.projectId,
+          type: 'bug.assigned',
+          data: { ...bugEventData(bug), previousAssigneeId: before.assigneeId },
+        });
+      }
       return bug;
     });
     return this.present(b);
@@ -565,6 +593,12 @@ export class BugsService {
           },
           tx,
         );
+        await emitEvent(tx, {
+          organizationId: ctx.organizationId,
+          projectId: ctx.projectId,
+          type: 'bug.status_changed',
+          data: { ...bugEventData(bug), previousStatus: before.status },
+        });
       }
       return bug;
     });

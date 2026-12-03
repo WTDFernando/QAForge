@@ -21,7 +21,8 @@
     "mammoth": "^1.11.0",
     "nodemailer": "6.10.1",
     "pino": "^10.1.0",
-    "zod": "^4.1.12"
+    "zod": "^4.1.12",
+    "undici": "7.16.0"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",

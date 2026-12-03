@@ -51,6 +51,10 @@ export class PermissionGuard implements CanActivate {
       throw new NotFoundException('Organization not found');
     }
 
+    // A token works only in the organization it was created for.
+    if (req.principal.token && req.principal.token.organizationId !== organizationId) {
+      throw new NotFoundException(projectId ? 'Project not found' : 'Organization not found');
+    }
     const membership = await this.prisma.client.membership.findUnique({
       where: { organizationId_userId: { organizationId, userId: req.principal.userId } },
       select: { role: true },

@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@qaforge/db';
+import { emitEvent, Prisma } from '@qaforge/db';
 import {
   EXECUTED_STATUSES,
   formatRef,
@@ -428,6 +428,22 @@ export class TestRunsService {
         before,
         after: input,
       });
+      if (input.status === 'COMPLETED' && before.status !== 'COMPLETED') {
+        const counts = await tx.testRunResult.groupBy({ by: ['status'], where: { testRunId: id }, _count: true });
+        await emitEvent(tx, {
+          organizationId: ctx.organizationId,
+          projectId: ctx.projectId,
+          type: 'test_run.completed',
+          data: {
+            id,
+            ref: formatRef('testRun', run.seq),
+            name: run.name,
+            build: run.build,
+            releaseId: run.releaseId,
+            results: Object.fromEntries(counts.map((c) => [c.status, c._count])),
+          },
+        });
+      }
       return run;
     });
   }

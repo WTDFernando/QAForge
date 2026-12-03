@@ -14,6 +14,7 @@ export function SettingsNav() {
     { href: `/${org.slug}/settings`, label: 'General' },
     { href: `/${org.slug}/settings/members`, label: 'Members' },
     { href: `/${org.slug}/settings/ai`, label: 'AI' },
+    { href: `/${org.slug}/settings/developer`, label: 'API & webhooks' },
     ...(canAudit ? [{ href: `/${org.slug}/settings/audit`, label: 'Audit log' }] : []),
   ];
   return (

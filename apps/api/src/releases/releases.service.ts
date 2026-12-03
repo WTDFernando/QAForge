@@ -17,7 +17,7 @@ import {
   type ReleaseScopeInput,
   type Role,
 } from '@qaforge/shared';
-import { computeReleaseMetrics, nextSeq, Prisma, releaseBugs } from '@qaforge/db';
+import { computeReleaseMetrics, emitEvent, nextSeq, Prisma, releaseBugs } from '@qaforge/db';
 import { AuditService } from '../audit/audit.service';
 import { rethrowUnique } from '../common/errors';
 import type { ProjectCtx } from '../common/project-scope';
@@ -37,6 +37,22 @@ export class ReleasesService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
   ) {}
+
+  /** Webhook event for a release, with its readiness at that moment. */
+  private event(
+    tx: Tx,
+    ctx: ProjectCtx,
+    type: 'release.approval_requested' | 'release.approved' | 'release.rejected' | 'release.released',
+    r: { id: string; seq: number; name: string; version: string },
+    extra: Record<string, unknown> = {},
+  ) {
+    return emitEvent(tx, {
+      organizationId: ctx.organizationId,
+      projectId: ctx.projectId,
+      type,
+      data: { id: r.id, ref: formatRef('release', r.seq), name: r.name, version: r.version, ...extra },
+    });
+  }
 
   private async releaseOrThrow(db: Tx, projectId: string, idOrRef: string) {
     const seq = /^REL-(\d+)$/i.exec(idOrRef)?.[1];
@@ -452,6 +468,10 @@ export class ReleasesService {
         },
         tx,
       );
+      await this.event(tx, ctx, 'release.approval_requested', r, {
+        readiness: ev.readiness.score,
+        approvers: approvers.map((a) => ({ userId: a.approverId, roleLabel: a.roleLabel })),
+      });
       return withRef(updated);
     });
   }
@@ -519,6 +539,12 @@ export class ReleasesService {
         },
         tx,
       );
+      if (next === 'APPROVED' || next === 'REJECTED')
+        await this.event(tx, ctx, next === 'APPROVED' ? 'release.approved' : 'release.rejected', r, {
+          readiness: ev.readiness.score,
+          decidedBy: { userId: ctx.actor.id, roleLabel: mine.roleLabel },
+          comment: input.comment,
+        });
       return { status: next };
     });
   }
@@ -569,6 +595,7 @@ export class ReleasesService {
         before: { status: 'APPROVED' },
         after: { status: 'RELEASED' },
       });
+      await this.event(tx, ctx, 'release.released', r, { releasedAt: updated.releasedAt });
       return withRef(updated);
     });
   }

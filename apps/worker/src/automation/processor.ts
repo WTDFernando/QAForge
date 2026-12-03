@@ -10,6 +10,7 @@ import {
   nextSeq,
   Prisma,
   type AutomationRun,
+  emitEvent,
 } from '@qaforge/db';
 import {
   createDispatcher,
@@ -348,6 +349,20 @@ export async function executeAutomationRun(runId: string, deps: AutomationDeps =
         },
       });
     }
+    await emitEvent(tx, {
+      organizationId: project.organizationId,
+      projectId: project.id,
+      type: 'automation_run.finished',
+      data: {
+        id: runId,
+        ref: formatRef('automationRun', run!.seq),
+        status,
+        trigger: run!.trigger,
+        build: run!.build,
+        totals,
+        error: runnerError,
+      },
+    });
     return r;
   });
   await deps.onFinished?.(finished);
